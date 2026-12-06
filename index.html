@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: file:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';" />
+  <title>快启宝</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 顶部工具栏 -->
+    <header class="toolbar">
+      <div class="toolbar-left"></div>
+      <div class="toolbar-center">
+        <input type="text" id="search-input" class="search-input" placeholder="搜索..." />
+      </div>
+      <div class="toolbar-right">
+        <button class="toolbar-btn" id="btn-add-group" title="添加分组">+</button>
+        <button class="toolbar-btn" id="btn-menu" title="菜单">☰</button>
+      </div>
+    </header>
+
+    <!-- 工具栏下拉菜单 -->
+    <div id="toolbar-menu" class="toolbar-dropdown" style="display:none;">
+      <div class="toolbar-dropdown-item" data-action="add-group">➕ 新建分组</div>
+      <div class="toolbar-dropdown-item" data-action="settings">⚙ 设置</div>
+      <div class="toolbar-dropdown-divider"></div>
+      <div class="toolbar-dropdown-item" data-action="hide-window">📥 最小化到托盘</div>
+    </div>
+
+    <!-- 主内容区 -->
+    <main class="main-content">
+      <!-- 左侧分组列表 -->
+      <aside class="sidebar" id="sidebar">
+        <ul class="group-list" id="group-list">
+          <!-- 动态渲染 -->
+        </ul>
+      </aside>
+
+      <!-- 右侧图标网格 -->
+      <section class="content-area" id="content-area">
+        <div class="content-header">
+          <h2 id="current-group-name">选择一个分组</h2>
+        </div>
+        <div class="items-grid" id="items-grid">
+          <!-- 动态渲染 -->
+        </div>
+        <div class="empty-hint" id="empty-hint" style="display:none;">
+          <p>📦 这里是空的</p>
+          <p class="hint-text">把快捷方式、文件或文件夹拖到这里吧</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- 停靠提示条 -->
+    <div class="dock-indicator" id="dock-indicator" style="display:none;">
+      <span>📌 已停靠 - 拖离边缘取消</span>
+      <button class="undock-btn" id="btn-undock">取消停靠</button>
+    </div>
+  </div>
+
+  <!-- 右键菜单模板 -->
+  <div id="context-menu" class="context-menu" style="display:none;">
+    <div class="menu-item" onclick="window.__menuClick('open')">打开</div>
+    <div class="menu-item" onclick="window.__menuClick('open-folder')">打开所在位置</div>
+    <div class="menu-divider"></div>
+    <div class="menu-item" onclick="window.__menuClick('rename')">重命名</div>
+    <div class="menu-item" onclick="window.__menuClick('change-icon')">更换图标</div>
+    <div class="menu-item" onclick="window.__menuClick('move')">移动到分组 ▸</div>
+    <div class="menu-divider"></div>
+    <div class="menu-item delete" onclick="window.__menuClick('delete')">删除</div>
+  </div>
+
+  <!-- 分组右键菜单 -->
+  <div id="group-menu" class="context-menu" style="display:none;">
+    <div class="menu-item" onclick="window.__groupMenuClick('rename')">重命名</div>
+    <div class="menu-item" onclick="window.__groupMenuClick('delete')">删除分组</div>
+  </div>
+
+  <!-- 重命名对话框 -->
+  <div id="rename-dialog" class="dialog-overlay" style="display:none;">
+    <div class="dialog-box">
+      <h3 id="rename-title">重命名</h3>
+      <input type="text" id="rename-input" class="rename-input" />
+      <div class="dialog-buttons">
+        <button class="btn-cancel" id="btn-cancel-rename">取消</button>
+        <button class="btn-confirm" id="btn-confirm-rename">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 移动到分组对话框 -->
+  <div id="move-dialog" class="dialog-overlay" style="display:none;">
+    <div class="dialog-box">
+      <h3>移动到分组</h3>
+      <ul id="move-group-list" class="move-group-list"></ul>
+      <div class="dialog-buttons">
+        <button class="btn-cancel" id="btn-cancel-move">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置对话框 -->
+  <div id="settings-dialog" class="dialog-overlay" style="display:none;">
+    <div class="dialog-box settings-box">
+      <h3>⚙ 设置</h3>
+      
+      <div class="settings-item">
+        <div class="settings-info">
+          <div class="settings-label">开机自启动</div>
+          <div class="settings-desc">开机后自动启动快启宝（后台静默运行）</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="chk-auto-launch" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      
+      <div class="settings-item">
+        <div class="settings-info">
+          <div class="settings-label">关闭时最小化到托盘</div>
+          <div class="settings-desc">点击窗口关闭按钮时隐藏到系统托盘</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="chk-minimize-to-tray" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+      
+      <div class="settings-item" style="flex-direction:column; align-items:flex-start;">
+        <div class="settings-info">
+          <div class="settings-label">🎨 主题颜色</div>
+          <div class="settings-desc">选择你喜欢的界面配色，点击色块即刻切换</div>
+        </div>
+        <div class="theme-picker" id="theme-picker" style="margin-top:12px;"></div>
+      </div>
+      
+      <div class="settings-item" style="flex-direction:column; align-items:flex-start;">
+        <div class="settings-info">
+          <div class="settings-label">⌨ 全局快捷键</div>
+          <div class="settings-desc">按下快捷键可以在任何程序中切换快启宝显示/隐藏（默认 Ctrl+Alt+Q）</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; margin-top:10px; width:100%;">
+          <input type="text" id="shortcut-input" placeholder="例如：Ctrl+Alt+Q" style="flex:1; padding:6px 10px; border:1px solid var(--border-default); border-radius:4px; background:var(--bg-content); color:var(--text-primary); font-family:monospace; font-size:13px; outline:none;" />
+          <button class="btn-confirm" id="btn-apply-shortcut" style="padding:6px 12px;">应用</button>
+        </div>
+        <label style="font-size:12px; color:var(--text-muted); margin-top:8px; cursor:pointer;">
+          <input type="checkbox" id="chk-shortcut-enabled" checked style="vertical-align:middle;" />
+          启用全局快捷键
+        </label>
+      </div>
+      
+      <div class="settings-item" style="flex-direction:column; align-items:flex-start;">
+        <div class="settings-info">
+          <div class="settings-label">📥 从开始菜单导入</div>
+          <div class="settings-desc">扫描 Windows 开始菜单里的所有应用快捷方式，批量导入到当前分组</div>
+        </div>
+        <button class="btn-confirm" id="btn-import-start-menu" style="margin-top:12px;">🔍 扫描开始菜单...</button>
+      </div>
+      
+      <div class="settings-item" style="flex-direction:column; align-items:flex-start;">
+        <div class="settings-info">
+          <div class="settings-label">💾 数据备份</div>
+          <div class="settings-desc">导出当前所有分组和图标配置，或从备份恢复</div>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:12px;">
+          <button class="btn-confirm" id="btn-export-backup">📤 导出备份</button>
+          <button class="btn-cancel" id="btn-import-backup">📥 导入备份</button>
+        </div>
+      </div>
+      
+      <div class="dialog-buttons">
+        <button class="btn-cancel" id="btn-close-settings">关闭</button>
+      </div>
+    </div>
+  </div>
+  
+  <!-- 开始菜单导入对话框 -->
+  <div id="import-dialog" class="dialog-overlay" style="display:none;">
+    <div class="dialog-box" style="min-width:480px; max-height:80vh; display:flex; flex-direction:column;">
+      <h3>📥 从开始菜单导入</h3>
+      <div id="import-status" style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">正在扫描开始菜单，请稍候...</div>
+      <div id="import-list" style="flex:1; overflow-y:auto; border:1px solid var(--border-default); border-radius:6px; padding:4px; max-height:400px;">
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:16px;">
+        <label style="font-size:12px; color:var(--text-muted); cursor:pointer;">
+          <input type="checkbox" id="import-select-all" checked /> 全选
+        </label>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-cancel" id="btn-import-cancel">取消</button>
+          <button class="btn-confirm" id="btn-import-confirm">导入选中项</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
