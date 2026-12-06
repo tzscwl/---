@@ -504,6 +504,7 @@ html, body {
   padding: 16px 20px;
   background: var(--bg-header);
   border-bottom: 1px solid var(--border-default);
+  text-align: center;
 }
 
 .content-header h2 {

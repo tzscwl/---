@@ -804,19 +804,39 @@ ipcMain.handle('show-dock', () => showDockedWindow());
 // 隐藏停靠窗口
 ipcMain.handle('hide-dock', () => hideDockedWindow());
 
-// 获取开机自启动状态
-ipcMain.handle('get-auto-launch', () => {
-  const settings = app.getLoginItemSettings();
-  return settings.openAtLogin;
+// 开机自启动 —— 直接读写注册表（避开 Electron portable 路径匹配坑）
+const REG_RUN_KEY = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+const REG_APP_NAME = '快启宝';
+
+ipcMain.handle('get-auto-launch', async () => {
+  try {
+    const { execSync } = require('child_process');
+    const out = execSync(
+      `powershell -NoProfile -Command "Get-ItemProperty '${REG_RUN_KEY}' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty '${REG_APP_NAME}' -ErrorAction SilentlyContinue"`,
+      { encoding: 'utf-8', timeout: 5000 }
+    ).trim();
+    return out.length > 0;
+  } catch (e) {
+    return false;
+  }
 });
 
-// 设置开机自启动
-ipcMain.handle('set-auto-launch', (event, enable) => {
-  app.setLoginItemSettings({
-    openAtLogin: !!enable,
-    openAsHidden: true,
-    args: ['--open-as-hidden']
-  });
+ipcMain.handle('set-auto-launch', async (event, enable) => {
+  const { execSync } = require('child_process');
+  const exePath = `"${process.execPath.replace(/\\/g, '\\\\')}"`;
+  if (enable) {
+    execSync(
+      `powershell -NoProfile -Command "Set-ItemProperty -Path '${REG_RUN_KEY}' -Name '${REG_APP_NAME}' -Value '${exePath} --open-as-hidden' -ErrorAction Stop"`,
+      { encoding: 'utf-8', timeout: 5000 }
+    );
+  } else {
+    try {
+      execSync(
+        `powershell -NoProfile -Command "Remove-ItemProperty -Path '${REG_RUN_KEY}' -Name '${REG_APP_NAME}' -ErrorAction SilentlyContinue"`,
+        { encoding: 'utf-8', timeout: 5000 }
+      );
+    } catch (e) { /* ignore */ }
+  }
   return true;
 });
 
