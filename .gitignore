@@ -1,1 +1,7 @@
 /dist
+/node_modules
+/_gh
+/gh.zip
+/_test*.js
+.trae-html-share-packages/
+*.zip

@@ -495,6 +495,11 @@ function setupEventListeners() {
     e.stopPropagation();
     toolbarMenu.style.display = toolbarMenu.style.display === 'block' ? 'none' : 'block';
   });
+
+  // 自绘窗口控制按钮
+  document.getElementById('win-min').addEventListener('click', () => window.api.winMinimize());
+  document.getElementById('win-max').addEventListener('click', () => window.api.winMaximize());
+  document.getElementById('win-close').addEventListener('click', () => window.api.winClose());
   
   // 下拉菜单项点击
   toolbarMenu.querySelectorAll('.toolbar-dropdown-item').forEach(item => {
@@ -879,6 +884,8 @@ function setupDragAndDrop() {
     el.addEventListener('dragover', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      // 告诉 Windows 这是个可放置文件的目标（否则某些 shell 快捷方式拖不动）
+      e.dataTransfer.dropEffect = 'link';
       el.classList.add('drag-active');
     });
     
@@ -893,8 +900,24 @@ function setupDragAndDrop() {
       e.stopPropagation();
       el.classList.remove('drag-active');
       
-      if (e.dataTransfer && e.dataTransfer.files) {
+      console.log('[DROP] element:', el.id || el.tagName);
+      console.log('[DROP] types:', e.dataTransfer ? Array.from(e.dataTransfer.types) : 'null');
+      console.log('[DROP] files count:', e.dataTransfer ? e.dataTransfer.files.length : 'null');
+      
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
         handleDroppedFiles(e.dataTransfer.files);
+      } else if (e.dataTransfer && e.dataTransfer.types.includes('text/uri-list')) {
+        // 某些 shell 快捷方式用 text/uri-list 格式传递路径
+        const uriList = e.dataTransfer.getData('text/uri-list');
+        if (uriList) {
+          const paths = uriList.split(/\r?\n/).filter(l => l && !l.startsWith('#'))
+            .map(uri => {
+              try { return decodeURIComponent(uri.replace(/^file:\/\//, '').replace(/^\//, '')); }
+              catch { return null; }
+            }).filter(Boolean);
+          console.log('[DROP] uri-list paths:', paths);
+          if (paths.length > 0) handleDroppedPaths(paths);
+        }
       }
     });
   });
@@ -920,6 +943,22 @@ function setupDragAndDrop() {
       handleDroppedFilesToGroup(e.dataTransfer.files, targetGroupId);
     }
   });
+}
+
+// 直接用路径数组添加（不走 File 对象）
+async function handleDroppedPaths(paths) {
+  if (!paths || paths.length === 0) return;
+  const result = await window.api.handleDroppedFiles(paths);
+  if (result && result.length > 0) {
+    const group = getCurrentGroup();
+    if (group) {
+      const existingPaths = new Set(group.items.map(it => it.path.toLowerCase()));
+      const newItems = result.filter(item => !existingPaths.has(item.path.toLowerCase()));
+      group.items.push(...newItems);
+      await save();
+      renderItems();
+    }
+  }
 }
 
 // 处理拖入当前分组

@@ -54,5 +54,10 @@ contextBridge.exposeInMainWorld('api', {
   pathExists: (filePath) => ipcRenderer.invoke('path-exists', filePath),
 
   // 重新解析 .lnk 拿到真实目标路径（用于修复乱码的 targetPath）
-  parseLnk: (lnkPath) => ipcRenderer.invoke('parse-lnk', lnkPath)
+  parseLnk: (lnkPath) => ipcRenderer.invoke('parse-lnk', lnkPath),
+
+  // 窗口控制（自绘标题栏）
+  winMinimize: () => ipcRenderer.invoke('win-minimize'),
+  winMaximize: () => ipcRenderer.invoke('win-maximize'),
+  winClose: () => ipcRenderer.invoke('win-close')
 });

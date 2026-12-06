@@ -265,17 +265,27 @@ function createWindow() {
   
   const { workAreaSize } = screen.getPrimaryDisplay();
   
-  // 检查是否静默启动（开机自启）
+  // 读取保存的窗口尺寸
+  let savedBounds = null;
+  try {
+    const d = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    if (d.windowBounds && d.windowBounds.width >= 600 && d.windowBounds.height >= 400) {
+      savedBounds = d.windowBounds;
+    }
+  } catch (e) {}
+  
   const isSilentLaunch = process.argv.includes('--open-as-hidden');
   
   mainWindow = new BrowserWindow({
-    width: 800,
-    height: 500,
+    width: savedBounds ? savedBounds.width : 800,
+    height: savedBounds ? savedBounds.height : 500,
     minWidth: 600,
     minHeight: 400,
-    frame: true,
+    frame: false,
     transparent: false,
     resizable: true,
+    movable: true,
+    thickFrame: true,
     hasShadow: true,
     backgroundColor: '#f5f5f5',
     show: !isSilentLaunch, // 静默启动时不显示
@@ -314,8 +324,27 @@ function createWindow() {
     if (!isDragging) {
       checkDockPosition();
     }
+    scheduleSaveBounds();
   });
-  mainWindow.on('resized', () => checkDockPosition);
+  mainWindow.on('resized', () => {
+    checkDockPosition();
+    scheduleSaveBounds();
+  });
+
+  // 防抖保存窗口尺寸（resize 过程中不频繁写磁盘）
+  let boundsSaveTimer = null;
+  function scheduleSaveBounds() {
+    if (boundsSaveTimer) clearTimeout(boundsSaveTimer);
+    boundsSaveTimer = setTimeout(() => {
+      if (!mainWindow) return;
+      try {
+        const bounds = mainWindow.getBounds();
+        const d = loadData();
+        d.windowBounds = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+        saveData(d);
+      } catch (e) {}
+    }, 500);
+  }
   
   // 点击关闭按钮时最小化到托盘
   mainWindow.on('close', (e) => {
@@ -1006,6 +1035,14 @@ if (!gotTheLock) {
 
 // app.quit() 前标记 isQuitting，避免 close 事件拦截真正的退出
 // 请求注册/注销快捷键
+// 窗口控制（自绘标题栏用）
+ipcMain.handle('win-minimize', () => { if (mainWindow) mainWindow.minimize(); });
+ipcMain.handle('win-maximize', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize(); else mainWindow.maximize();
+});
+ipcMain.handle('win-close', () => { if (mainWindow) mainWindow.close(); });
+
 ipcMain.handle('set-shortcut', async (event, accelerator) => {
   // accelerator 为空就是注销
   const ok = registerGlobalShortcut(accelerator);
