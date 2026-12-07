@@ -178,9 +178,8 @@ if ($icon) {
 }
 
 // 多路尝试取最大最清晰的图标，选 PNG bytes 最大那个
-// 1) 对 .lnk：先 PowerShell 读 IconLocation → 如果指向 .exe/ico 则 getFileIcon 那个
-// 2) getFileIcon 原始路径（.lnk / .exe 自身）—— 注意：Electron 对 .lnk 自身只返回 32x32 小图
-// 3) PowerShell ExtractAssociatedIcon —— 实测对 .lnk 最清晰（比 Electron 好 12x）
+// 关键：对 .lnk 先 parseLnk 拿 targetPath（.exe），从 .exe 本体取图 → 没箭头
+//       直接对 .lnk 取图会有 Windows 自动叠加的 shortcut overlay 箭头
 async function extractIconAsBase64(filePath) {
   const candidates = [];
 
@@ -191,55 +190,32 @@ async function extractIconAsBase64(filePath) {
   }
 
   const ext = filePath.toLowerCase();
+  let extractTarget = filePath; // 最终用来提图的路径
 
-  // 策略 A：.lnk 用 PowerShell 读 IconLocation → 取指向的 exe/ico（BOM 防中文乱码）
+  // 对 .lnk：先 parseLnk 找 targetPath，如果是可执行文件就用它（没箭头！）
   if (ext.endsWith('.lnk')) {
     try {
-      const scriptDir = path.join(os.tmpdir(), 'kuaiqibao');
-      if (!fs.existsSync(scriptDir)) fs.mkdirSync(scriptDir, { recursive: true });
-      const psPath = path.join(scriptDir, 'read_iconloc.ps1');
-      const script = [
-        '$OutputEncoding = [System.Text.Encoding]::UTF8',
-        '$s = New-Object -ComObject WScript.Shell',
-        `$l = $s.CreateShortcut('${filePath.replace(/'/g, "''")}')`,
-        '$l.IconLocation',
-      ].join("\n");
-      fs.writeFileSync(psPath, '\uFEFF' + script, 'utf-8');
-      const { execSync } = require('child_process');
-      const raw = execSync(`powershell -ExecutionPolicy Bypass -NoProfile -File "${psPath}"`, {
-        encoding: 'utf-8', timeout: 5000, windowsHide: true
-      });
-      try { fs.unlinkSync(psPath); } catch(e) {}
-      const iconLoc = (raw || '').trim();
-      if (iconLoc && iconLoc !== ',0') {
-        const m = iconLoc.match(/^(.+),(-?\d+)$/);
-        if (m) {
-          const iconFile = m[1].trim();
-          if (fs.existsSync(iconFile)) {
-            if (iconFile.toLowerCase().endsWith('.ico')) {
-              const ico = await app.getFileIcon(iconFile, { size: 'large' });
-              addCandidate('ico=' + path.basename(iconFile), ico, ico ? ico.toPNG() : null);
-            }
-            if (iconFile.toLowerCase().endsWith('.exe')) {
-              const ex = await app.getFileIcon(iconFile, { size: 'large' });
-              addCandidate('exe=' + path.basename(iconFile), ex, ex ? ex.toPNG() : null);
-            }
-          }
+      const tp = parseLnk(filePath);
+      if (tp && fs.existsSync(tp)) {
+        const tpExt = tp.toLowerCase();
+        // 只要 target 是 exe/dll/ico 就用它提图（这些都自带图标且没箭头）
+        if (tpExt.endsWith('.exe') || tpExt.endsWith('.dll') || tpExt.endsWith('.ico')) {
+          extractTarget = tp;
         }
       }
-    } catch (e) { /* IconLocation 读不到就跳过，别阻塞 */ }
+    } catch (e) { /* parseLnk 失败就退回 lnk 自身 */ }
   }
 
-  // 策略 B：getFileIcon 原始路径
+  // 策略 1：Electron getFileIcon
   try {
-    const icon = await app.getFileIcon(filePath, { size: 'large' });
-    addCandidate('direct', icon, icon ? icon.toPNG() : null);
+    const icon = await app.getFileIcon(extractTarget, { size: 'large' });
+    addCandidate(extractTarget === filePath ? 'direct' : 'target-exe', icon, icon ? icon.toPNG() : null);
   } catch (e) { /* ignore */ }
 
-  // 策略 C：PowerShell ExtractAssociatedIcon（32x32 但完整，对 .lnk 比 Electron 好）
-  const psB64 = extractIconAsBase64PS(filePath);
+  // 策略 2：PowerShell ExtractAssociatedIcon（对 exe 本体很清晰，对 lnk 会带箭头所以只对 extractTarget 跑）
+  const psB64 = extractIconAsBase64PS(extractTarget);
   if (psB64) {
-    addCandidate('ps', null, Buffer.from(psB64, 'base64'));
+    addCandidate(extractTarget === filePath ? 'ps' : 'ps-target', null, Buffer.from(psB64, 'base64'));
   }
 
   if (candidates.length === 0) return null;
