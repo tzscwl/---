@@ -102,9 +102,8 @@ async function refillMissingIcons() {
     }
     g.items = validItems;
   }
-  const beforeGroups = appData.groups.length;
-  appData.groups = appData.groups.filter(g => g.items.length > 0);
-  if (appData.groups.length !== beforeGroups) needSave = true;
+  // 不再自动删除空分组——用户可能故意留空分组等以后添加
+  // 只有用户手动删除分组才真删
 
   // ---- 第二阶段：补全缺失的图标 ----
   const iconJobs = [];
