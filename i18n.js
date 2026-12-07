@@ -76,6 +76,15 @@ window.i18n = {
       'set-theme': '🎨 主题颜色',
       'set-theme-desc': 'Choose your preferred color scheme',
 
+      // 默认分组名
+      'def-group-social': '社交',
+      'def-group-work': '工作',
+      'def-group-system': '系统',
+      'def-group-code': '编程',
+      'def-group-media': '多媒体',
+      'def-group-files': '文件或文件夹',
+      'def-group-misc': '自编',
+
       // 重命名对话框标题
       'rename-item-title': '重命名项目',
       'rename-group-title': '重命名分组',
@@ -172,6 +181,14 @@ window.i18n = {
       'set-language-desc': 'Switch interface language',
       'set-theme': '🎨 Theme',
       'set-theme-desc': 'Choose your preferred color scheme',
+
+      'def-group-social': 'Social',
+      'def-group-work': 'Work',
+      'def-group-system': 'System',
+      'def-group-code': 'Dev',
+      'def-group-media': 'Media',
+      'def-group-files': 'Files & Folders',
+      'def-group-misc': 'Misc',
 
       'rename-item-title': 'Rename Item',
       'rename-group-title': 'Rename Group',

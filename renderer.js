@@ -38,8 +38,12 @@ let renameCallback = null;
 // 初始化
 async function init() {
   appData = await window.api.loadData();
-  
-  if (!appData.groups || appData.groups.length === 0) {
+
+  // 先确定语言（全新用户 appData 为空则默认 zh）
+  const savedLang = (appData && appData.lang) || 'zh';
+  window.i18n.setLang(savedLang);
+
+  if (!appData || !appData.groups || appData.groups.length === 0) {
     appData = getDefaultData();
   }
   
@@ -50,10 +54,6 @@ async function init() {
   
   // 应用保存的主题
   applyTheme(appData.theme || 'cyan-light');
-
-  // 应用保存的语言
-  const savedLang = appData.lang || 'zh';
-  window.i18n.setLang(savedLang);
 
   renderGroups();
   renderItems();
@@ -174,20 +174,21 @@ function renderThemePicker() {
   });
 }
 
-// 默认数据
+// 默认数据（首次启动，按当前语言生成分组名）
 function getDefaultData() {
   return {
     theme: 'cyan-light',
+    lang: window.i18n.current,
     shortcut: 'CommandOrControl+Alt+Q',
     shortcutEnabled: true,
     groups: [
-      { id: 'g1', name: '社交', items: [] },
-      { id: 'g2', name: '工作', items: [] },
-      { id: 'g3', name: '系统', items: [] },
-      { id: 'g4', name: '编程', items: [] },
-      { id: 'g5', name: '多媒体', items: [] },
-      { id: 'g6', name: '文件或文件夹', items: [] },
-      { id: 'g7', name: '自编', items: [] }
+      { id: 'g1', name: window.i18n.t('def-group-social'), items: [] },
+      { id: 'g2', name: window.i18n.t('def-group-work'), items: [] },
+      { id: 'g3', name: window.i18n.t('def-group-system'), items: [] },
+      { id: 'g4', name: window.i18n.t('def-group-code'), items: [] },
+      { id: 'g5', name: window.i18n.t('def-group-media'), items: [] },
+      { id: 'g6', name: window.i18n.t('def-group-files'), items: [] },
+      { id: 'g7', name: window.i18n.t('def-group-misc'), items: [] }
     ]
   };
 }
