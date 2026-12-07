@@ -4,15 +4,15 @@ let currentGroupId = null;
 let filteredItems = null;
 let searchQuery = '';
 
-// 主题列表
+// 主题列表（name 由 i18n.t('theme-'+id) 动态提供）
 const THEMES = [
-  { id: 'snow-light',   name: '雪白 · 亮' },
-  { id: 'cyan-light',   name: '青色 · 亮' },
-  { id: 'blue-light',   name: '蓝色 · 亮' },
-  { id: 'green-light',  name: '绿色 · 亮' },
-  { id: 'dark',         name: '深色 · 青' },
-  { id: 'midnight-blue',name: '午夜蓝 · 暗' },
-  { id: 'sunset',       name: '日落紫 · 暗' }
+  { id: 'snow-light' },
+  { id: 'cyan-light' },
+  { id: 'blue-light' },
+  { id: 'green-light' },
+  { id: 'dark' },
+  { id: 'midnight-blue' },
+  { id: 'sunset' }
 ];
 
 // DOM 元素
@@ -50,7 +50,11 @@ async function init() {
   
   // 应用保存的主题
   applyTheme(appData.theme || 'cyan-light');
-  
+
+  // 应用保存的语言
+  const savedLang = appData.lang || 'zh';
+  window.i18n.setLang(savedLang);
+
   renderGroups();
   renderItems();
   setupEventListeners();
@@ -149,7 +153,7 @@ function renderThemePicker() {
     const swatch = document.createElement('div');
     swatch.className = 'theme-swatch' + (t.id === current ? ' active' : '');
     swatch.dataset.theme = t.id;
-    swatch.title = t.name;
+    swatch.title = window.i18n.t('theme-' + t.id);
     
     const top = document.createElement('div');
     top.className = 'swatch-top';
@@ -300,7 +304,7 @@ function renderItems() {
   const group = getCurrentGroup();
   
   if (!group) {
-    currentGroupName.textContent = '选择一个分组';
+    currentGroupName.textContent = window.i18n.t('select-group');
     itemsGrid.innerHTML = '';
     emptyHint.style.display = 'flex';
     return;
@@ -552,6 +556,14 @@ function setupEventListeners() {
   
   // 设置界面的关闭按钮（设置面板内部）
   document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
+
+  // 语言切换
+  document.getElementById('lang-select').addEventListener('change', async (e) => {
+    appData.lang = e.target.value;
+    window.i18n.setLang(appData.lang);
+    await save();
+    renderThemePicker(); // 主题名也要刷新
+  });
   
   // 开始菜单导入
   document.getElementById('btn-import-start-menu').addEventListener('click', openImportDialog);
@@ -589,9 +601,9 @@ function setupEventListeners() {
     
     const result = await window.api.setShortcut(enabled ? acc : null);
     if (result.ok) {
-      alert(`✅ 快捷键已${enabled ? '生效' : '禁用'}：${enabled ? acc : '无'}`);
+      alert(enabled ? window.i18n.t('shortcut-enabled', { acc }) : window.i18n.t('shortcut-disabled'));
     } else {
-      alert(`❌ 快捷键注册失败！"${acc}" 可能被其他程序占用，请换一个组合。`);
+      alert(window.i18n.t('shortcut-failed', { acc }));
     }
   });
   document.getElementById('chk-shortcut-enabled').addEventListener('change', async (e) => {
@@ -625,7 +637,7 @@ window.__menuClick = async function(action) {
     case 'open': openItem(item); break;
     case 'open-folder': await window.api.openInFolder(item.targetPath || item.path); break;
     case 'rename':
-      showRenameDialog('重命名项目', item.customName || item.name, async (newName) => {
+      showRenameDialog(window.i18n.t('rename-item-title'), item.customName || item.name, async (newName) => {
         if (newName && newName.trim()) { item.customName = newName.trim(); await save(); renderItems(); }
       });
       break;
@@ -635,7 +647,7 @@ window.__menuClick = async function(action) {
       break;
     case 'move': showMoveDialog(groupId, itemId); break;
     case 'delete':
-      if (!confirm(`确定要删除"${item.customName || item.name}"吗？`)) return;
+      if (!confirm(window.i18n.t('confirm-delete-item', { name: item.customName || item.name }))) return;
       const idx = group.items.findIndex(i => i.id === itemId);
       if (idx !== -1) {
         group.items.splice(idx, 1);
@@ -660,12 +672,12 @@ window.__groupMenuClick = async function(action) {
   
   switch (action) {
     case 'rename':
-      showRenameDialog('重命名分组', group.name, async (newName) => {
+      showRenameDialog(window.i18n.t('rename-group-title'), group.name, async (newName) => {
         if (newName && newName.trim()) { group.name = newName.trim(); await save(); renderGroups(); }
       });
       break;
     case 'delete':
-      if (!confirm(`确定要删除分组"${group.name}"吗？其中的项目也会被删除。`)) return;
+      if (!confirm(window.i18n.t('confirm-delete-group', { name: group.name }))) return;
       const gi = appData.groups.findIndex(g => g.id === savedTarget);
       if (gi !== -1) {
         appData.groups.splice(gi, 1);
@@ -758,6 +770,9 @@ async function openSettings() {
   // 渲染主题选择器
   renderThemePicker();
   
+  // 设置语言下拉框当前值
+  document.getElementById('lang-select').value = appData.lang || 'zh';
+  
   // 填充快捷键设置
   document.getElementById('shortcut-input').value = appData.shortcut || 'CommandOrControl+Alt+Q';
   document.getElementById('chk-shortcut-enabled').checked = appData.shortcutEnabled !== false;
@@ -781,23 +796,23 @@ async function openImportDialog() {
   const status = document.getElementById('import-status');
   const listEl = document.getElementById('import-list');
   listEl.innerHTML = '';
-  status.textContent = '正在扫描开始菜单，请稍候...';
+  status.textContent = window.i18n.t('import-scanning');
   document.getElementById('import-dialog').style.display = 'flex';
   document.getElementById('import-select-all').checked = true;
   
   try {
     startMenuItems = await window.api.scanStartMenu();
   } catch (e) {
-    status.textContent = '扫描失败：' + e.message;
+    status.textContent = window.i18n.t('import-scan-failed', { msg: e.message });
     return;
   }
   
   if (startMenuItems.length === 0) {
-    status.textContent = '开始菜单里没找到可导入的应用。';
+    status.textContent = window.i18n.t('import-none-found');
     return;
   }
   
-  status.textContent = `找到 ${startMenuItems.length} 个应用（默认全选，点击可取消勾选）`;
+  status.textContent = window.i18n.t('import-found-count', { count: startMenuItems.length });
   
   // 去重：同 path 已有就标记（但还是展示让用户决定）
   const currentGroup = getCurrentGroup();
@@ -830,7 +845,7 @@ async function openImportDialog() {
     const textDiv = document.createElement('div');
     textDiv.style.cssText = 'flex:1; min-width:0;';
     textDiv.innerHTML = `<div style="color:var(--text-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${item.name}</div>` +
-      (already ? `<div style="font-size:11px; color:var(--scrollbar);">（已在当前分组）</div>` : '');
+      (already ? `<div style="font-size:11px; color:var(--scrollbar);">${window.i18n.t('import-already-in-group')}</div>` : '');
     
     row.appendChild(cb);
     row.appendChild(iconBox);
@@ -843,7 +858,7 @@ async function openImportDialog() {
 async function doImportStartMenu() {
   const checked = document.querySelectorAll('#import-list input[type=checkbox]:checked:not(:disabled)');
   if (checked.length === 0) {
-    alert('请至少勾选一个要导入的项');
+    alert(window.i18n.t('import-none-selected'));
     return;
   }
   
@@ -866,20 +881,21 @@ async function doImportStartMenu() {
   renderItems();
   
   document.getElementById('import-dialog').style.display = 'none';
-  alert(`导入完成！成功 ${added} 个${skipped ? '，已存在跳过 ' + skipped + ' 个' : ''}`);
+  const skippedStr = skipped ? window.i18n.t('import-complete-skipped', { n: skipped }) : '';
+  alert(window.i18n.t('import-complete', { added, skipped: skippedStr }));
 }
 
 // 导出备份
 async function exportBackup() {
   const result = await window.api.exportBackup(appData);
   if (result.ok) {
-    alert(`✅ 备份成功！\n已保存到：${result.path}`);
+    alert(window.i18n.t('backup-success', { path: result.path }));
   }
 }
 
 // 导入备份
 async function importBackup() {
-  if (!confirm('⚠️ 导入备份会覆盖当前所有数据！\n确定要继续吗？')) return;
+  if (!confirm(window.i18n.t('confirm-overwrite-backup'))) return;
   
   const result = await window.api.importBackup();
   if (!result.ok) return;
@@ -895,19 +911,22 @@ async function importBackup() {
   // 恢复主题
   if (appData.theme) applyTheme(appData.theme);
   
+  // 恢复语言
+  if (appData.lang) window.i18n.setLang(appData.lang);
+  
   await save();
   renderGroups();
   renderItems();
   
-  alert('✅ 备份导入成功！');
+  alert(window.i18n.t('backup-import-success'));
 }
 
 // 添加新分组
 async function addNewGroup() {
   const newId = 'g_' + Date.now();
-  const tempName = '新分组';
+  const tempName = window.i18n.t('new-group-default');
   
-  showRenameDialog('添加新分组', tempName, async (newName) => {
+  showRenameDialog(window.i18n.t('add-group-title'), tempName, async (newName) => {
     if (newName && newName.trim()) {
       appData.groups.push({
         id: newId,
@@ -1018,7 +1037,7 @@ async function handleDroppedFiles(fileList) {
   }
   
   if (paths.length === 0) {
-    alert('无法获取拖拽文件的路径');
+    alert(window.i18n.t('cant-get-drop-path'));
     return;
   }
   

@@ -2,6 +2,11 @@
 
 Windows 桌面快速启动器。把临时放桌面的快捷方式全部拖进来，桌面保持干净，单击图标即可启动。
 
+[![Downloads](https://img.shields.io/github/downloads/tzscwl/quickstart_tzscwl/total)](https://github.com/tzscwl/quickstart_tzscwl/releases)
+[![Release](https://img.shields.io/github/v/release/tzscwl/quickstart_tzscwl)](https://github.com/tzscwl/quickstart_tzscwl/releases/latest)
+
+---
+
 ## ✨ 功能
 
 - **拖拽添加**：快捷方式（.lnk）、文件、文件夹直接拖进分组
@@ -130,3 +135,121 @@ npm run dist
 ## 📝 License
 
 MIT
+
+---
+
+## English
+
+QuickStart is a lightweight Windows desktop launcher. Drag all those `.lnk` shortcuts cluttering your desktop into grouped categories, keep your desktop clean, and launch anything with a single click.
+
+### Features
+
+- **Drag & Drop** — Drop shortcuts (`.lnk`), files, or folders directly into groups
+- **HD Icons** — Automatically extracts 64×64 PNG icons (dual pipeline: Electron `getFileIcon` + PowerShell `ExtractAssociatedIcon`, picks the largest)
+- **Group Management** — Organize by category with drag-to-reorder support
+- **Live Search** — Real-time filter through items from the top search bar
+- **7 Color Themes** — 4 light (Cyan / Blue / Green / Snow) + 3 dark (Dark Cyan / Midnight Blue / Sunset)
+- **Custom Title Bar** — Frameless design with draggable toolbar and self-drawn window controls (─ ▢ ✕)
+- **Edge Dock** — Drag to a screen edge to auto-hide; hover to reveal
+- **Global Hotkey** — Default `Ctrl+Alt+Q` to show/hide the window
+- **Auto-start at Login** — Writes directly to `HKCU\Run` (avoids Electron portable path mismatch)
+- **Window Memory** — Position and size persist across sessions
+- **Self-healing** — On launch, auto-repairs garbled paths, backfills missing icons, and purges dead entries
+- **Import from Start Menu** — One-click bulk import of all Start Menu apps
+- **Data Backup** — One-click export/import to migrate or restore
+- **Rounded UI** — Capsule search bar (16px), buttons (6px), window controls (6px)
+- **Bilingual UI** — Switch between 中文 and English in Settings; preference persists across restarts
+
+### Download
+
+Head to [Releases](https://github.com/tzscwl/quickstart_tzscwl/releases) for the latest build.
+
+| File | Description |
+|------|-------------|
+| `QuickStart x.x.x.exe` | Portable build — double-click to run, no installer needed |
+| `QuickStart-win64.zip` | Full unpacked directory archive |
+
+### Quick Start
+
+1. Run `QuickStart.exe`
+2. Create groups on the left (e.g. "Dev", "Social", "Media")
+3. Drag desktop shortcuts into the matching groups
+4. **You can now delete the desktop shortcuts** — QuickStart stores the real target path
+5. Click any icon to launch
+
+### Development
+
+```powershell
+# Install dependencies
+npm install
+
+# Dev mode
+npm start
+
+# Build (portable)
+npm run dist
+```
+
+#### Tech Stack
+
+- **Electron 33** — Cross-platform desktop framework
+- **HTML + CSS + Vanilla JS** — Zero front-end framework
+- **PowerShell 5.x** — `.lnk` parsing + icon extraction (UTF-8 BOM to avoid Chinese encoding issues)
+- **electron-builder** — Packaging & publishing (portable, `asar: false`)
+
+#### Project Structure
+
+```
+quickstart_tzscwl/
+├── main.js          # Main process (window, IPC, parseLnk, extractIcon, registry auto-start)
+├── preload.js       # IPC bridge
+├── renderer.js      # Renderer process (UI, drag & drop, themes, self-healing)
+├── index.html       # UI markup
+├── i18n.js          # Bilingual language pack (zh/en) with t(key, params) + apply()
+├── styles.css       # 7 CSS-variable-driven themes + rounded corners + drag indicators
+├── package.json
+├── README.md
+└── assets/tray.png  # Tray icon (16×16 cyan circle)
+```
+
+#### Data Storage
+
+Config lives at `%APPDATA%\QuickStart\data.json` (renamed from 快启宝 on first run for English systems). Pure JSON — easy to back up or migrate manually.
+
+```json
+{
+  "theme": "cyan-light",
+  "lang": "en",
+  "shortcut": "Ctrl+Alt+Q",
+  "shortcutEnabled": true,
+  "minimizeToTray": true,
+  "groups": [
+    {
+      "id": "group_xxx",
+      "name": "Dev",
+      "items": [
+        {
+          "id": "item_xxx",
+          "name": "VS Code",
+          "path": "C:\\Users\\...\\VS Code.lnk",
+          "targetPath": "C:\\Program Files\\Microsoft VS Code\\Code.exe",
+          "icon": "data:image/png;base64,..."
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Known Fixes & Pitfalls
+
+| Issue | Root Cause | Fix |
+|-------|-----------|-----|
+| Blurry icons | `ExtractAssociatedIcon` caps at 32×32; upscaling looks bad | Use Electron `getFileIcon({size:'large'})` for 64×64 PNG |
+| `.lnk` icons tiny | Electron returns ~882 bytes for `.lnk` vs PS 14KB | Three-way pipeline; pick the largest PNG |
+| Chinese path garbled | PS 5.x `Set-Content -Encoding UTF8` writes without BOM | Prepend `\uFEFF` (UTF-8 BOM) to all generated `.ps1` files |
+| Desktop `.lnk` deleted → can't open | Previously prioritized `item.path` (`.lnk`) which disappears | Prioritize `targetPath` (real exe path), 3-level fallback |
+| Auto-start resets | Portable build has two exe paths; Electron `getLoginItemSettings()` fails to match | Write directly to `HKCU\Run` |
+| Window won't drag | `-webkit-app-region: drag` on the whole toolbar; children need `no-drag` | Only mark controls `no-drag`; empty space is draggable |
+| Right-click menu breaks | Event bubbling clears target before handler runs | Ditch JS binding; use inline `onclick` + window globals |
+| Build symlink error | winCodeSign can't create symlinks without admin | Set `signAndEditExecutable: false` in electron-builder config |
