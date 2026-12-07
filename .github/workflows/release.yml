@@ -6,6 +6,9 @@ on:
       - 'v*'       # 推 v1.0.0 这样的 tag 触发
   workflow_dispatch:  # 也支持手动点按钮触发
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
