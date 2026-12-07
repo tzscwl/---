@@ -24,6 +24,7 @@ const searchInput = document.getElementById('search-input');
 const dockIndicator = document.getElementById('dock-indicator');
 const contextMenu = document.getElementById('context-menu');
 const groupMenu = document.getElementById('group-menu');
+const emptyMenu = document.getElementById('empty-menu');
 const renameDialog = document.getElementById('rename-dialog');
 const renameInput = document.getElementById('rename-input');
 const renameTitle = document.getElementById('rename-title');
@@ -410,6 +411,14 @@ function showGroupMenu(x, y) {
 function closeContextMenus() {
   contextMenu.style.display = 'none';
   groupMenu.style.display = 'none';
+  emptyMenu.style.display = 'none';
+}
+
+function showEmptyMenu(x, y) {
+  closeContextMenus();
+  emptyMenu.style.display = 'block';
+  emptyMenu.style.left = x + 'px';
+  emptyMenu.style.top = y + 'px';
 }
 
 // 显示重命名对话框
@@ -468,9 +477,20 @@ function hideMoveDialog() {
 function setupEventListeners() {
   // 点击菜单外部关闭所有菜单
   document.addEventListener('mousedown', (e) => {
-    if (!contextMenu.contains(e.target) && !groupMenu.contains(e.target)) {
+    if (!contextMenu.contains(e.target) && !groupMenu.contains(e.target) && !emptyMenu.contains(e.target)) {
       closeContextMenus();
     }
+  });
+
+  // content-area 空白区右键 → 空区域菜单（按名称排序）
+  const contentArea = document.getElementById('content-area');
+  contentArea.addEventListener('contextmenu', (e) => {
+    // 如果点在 item-card 上，让 card 自己的 contextmenu 处理
+    if (e.target.closest('.item-card')) return;
+    // 如果点在 group-item 上，让分组自己的 contextmenu 处理
+    if (e.target.closest('.group-item')) return;
+    e.preventDefault();
+    showEmptyMenu(e.clientX, e.clientY);
   });
   // Esc 关闭
   document.addEventListener('keydown', (e) => {
@@ -656,6 +676,33 @@ window.__groupMenuClick = async function(action) {
         renderGroups();
         renderItems();
       }
+      break;
+  }
+};
+
+// 按名称排序当前分组的图标（自然排序，支持中英文混排）
+function sortItemsByName(desc = false) {
+  const group = getCurrentGroup();
+  if (!group || group.items.length === 0) return;
+  group.items.sort((a, b) => {
+    const nameA = (a.customName || a.name || '').toLowerCase();
+    const nameB = (b.customName || b.name || '').toLowerCase();
+    // localeCompare 支持中文按拼音排序、中英文混排自然顺序
+    const cmp = nameA.localeCompare(nameB, 'zh-Hans-CN', { numeric: true, sensitivity: 'base' });
+    return desc ? -cmp : cmp;
+  });
+  renderItems();
+  save();
+}
+
+window.__emptyMenuClick = function(action) {
+  closeContextMenus();
+  switch (action) {
+    case 'sort-name':
+      sortItemsByName(false);
+      break;
+    case 'sort-name-desc':
+      sortItemsByName(true);
       break;
   }
 };
