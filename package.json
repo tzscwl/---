@@ -25,6 +25,7 @@
       "preload.js",
       "index.html",
       "renderer.js",
+      "i18n.js",
       "styles.css",
       "assets/**/*"
     ],
