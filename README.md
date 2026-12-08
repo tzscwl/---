@@ -11,14 +11,17 @@ Windows 桌面快速启动器。把临时放桌面的快捷方式全部拖进来
 
 - **拖拽添加**：快捷方式（.lnk）、文件、文件夹直接拖进分组
 - **高清图标**：自动提取 64×64 PNG 图标（Electron getFileIcon + PowerShell ExtractAssociatedIcon 双路最优）
-- **分组管理**：按类别分组，支持拖拽排序
+- **图标去快捷方式箭头**：优先对 .lnk 指向的目标 exe 本体提取，Windows 自动叠加的 shortcut overlay 消失
+- **分组管理**：按类别分组，支持拖拽重排序 + 按名称排序（支持中英文混排自然排序）
 - **搜索过滤**：顶部搜索框实时过滤
 - **6 套主题**：亮 3（青/蓝/绿）+ 暗 3（深青/深蓝/深绿），再加**雪白 · 亮**新主题
+- **中英文双语**：设置中心切换语言，全局即时生效，偏好持久化
 - **自绘标题栏**：融合设计，可拖动移动窗口，三个窗口控制按钮（─ ▢ ✕）
 - **边缘停靠**：拖到屏幕边缘自动隐藏，鼠标悬停弹出
 - **全局快捷键**：默认 `Ctrl+Alt+Q` 显示/隐藏
-- **开机自启动**：直接读写注册表（避开 Electron portable 路径匹配坑）
+- **开机自启动**：直接读写注册表（避开 Electron portable 路径匹配坑 + 反斜杠转义坑）
 - **窗口记忆**：关闭时的尺寸和位置下次自动恢复
+- **启动菜单导入**：一键扫描公共 + 当前用户开始菜单，自动过滤无效项
 - **自动修复**：启动时自动修复乱码路径、补全图标、清理失效条目
 - **数据备份/导入**：一键迁移
 - **圆角设计**：搜索框胶囊形 16px，按钮 6px，窗口控制 6px
@@ -110,11 +113,36 @@ npm run dist
 | **targetPath 乱码** | 旧版 parseLnk 没 BOM → 中文被 PS 按 GBK 解读 | 修复后重 parseLnk，启动自动回填 |
 | **桌面 .lnk 被删后打不开** | 之前优先用 item.path（.lnk），删了就没了 | 优先 targetPath，三级 fallback |
 | **开机自启状态重置** | Portable 两个 exe 路径不同，Electron `getLoginItemSettings()` 路径匹配失败 | 直接读写注册表 `HKCU\Run` |
+| **开机自启没生效** | 写入注册表时手动 `replace(/\\/g, '\\\\')` 多转义一层，存进去变成 `D:\\...\\exe`，Windows 找不到 | 直接用 `process.execPath`（本身就是单反斜杠） |
+| **打包后界面白屏** | `package.json` 的 `build.files` 遗漏了 `i18n.js`，渲染进程第一行就崩 | `files` 数组里补上 `"i18n.js"` |
 | **窗口拖不动** | `-webkit-app-region: drag` 设了整个 toolbar，子容器全 no-drag | 只在控件上设 no-drag，空白区域可拖 |
 | **AddEventListener 失效** | 右键菜单点击后冒泡被某处监听器先 close 清空 target | 绕开 JS 事件绑定，HTML 内联 onclick + window 全局函数 |
 | **打包报符号链接权限** | winCodeSign 在非管理员权限下无法创建 symlink | `signAndEditExecutable: false` 跳过签名 |
+| **空分组被自动删** | 之前启动时会删掉空分组，导致拖放添加条目的拖放目标为 null 而失效 | 空分组永久保留 |
 
 ## 📝 更新日志
+
+### v1.0.3
+
+- 🐛 **修复开机自启动失效**：注册表写入时多了一层反斜杠转义，路径变成 `D:\\...\\exe`，Windows 识别不了
+- 🐛 **修复打包后界面白屏**：`package.json` 的 `files` 打包清单遗漏了 `i18n.js`，英文切换功能整个崩
+- ✅ GitHub Actions Release 创建权限修复（`permissions: contents: write`）
+
+### v1.0.2
+
+- 🌐 **中英文双语切换**：设置中心新增语言下拉框，全局即时生效，偏好持久化
+- ✅ 默认分组名（社交/工作/系统/编程...）跟随界面语言自动切换
+- ✅ 设置对话框标题改为「设置中心」
+- ✅ 图标区空白处右键菜单：按名称排序 / 按名称倒序（支持中英文混排自然排序）
+- 🐛 空分组永久保留，不再被自动删除（之前导致拖放添加条目失效）
+
+### v1.0.1
+
+- 🎯 **图标去快捷方式箭头**：优先对 .lnk 指向的目标 exe 本体提取图标，Windows 自动叠加的 shortcut overlay 消失
+- 🔁 **启动菜单导入**：一键扫描公共 + 当前用户开始菜单，自动过滤无效项
+- 📌 开机自启动改为直写注册表 `HKCU\Run`，绕过 Electron portable 路径匹配缺陷
+- 📌 分组名居中显示
+- 📌 搜索框 / 工具栏按钮 / 窗口控制按钮统一圆角
 
 ### v1.0.0
 
@@ -146,19 +174,20 @@ QuickStart is a lightweight Windows desktop launcher. Drag all those `.lnk` shor
 
 - **Drag & Drop** — Drop shortcuts (`.lnk`), files, or folders directly into groups
 - **HD Icons** — Automatically extracts 64×64 PNG icons (dual pipeline: Electron `getFileIcon` + PowerShell `ExtractAssociatedIcon`, picks the largest)
-- **Group Management** — Organize by category with drag-to-reorder support
+- **No Shortcut Arrows** — Prioritizes the target `.exe` inside `.lnk` files so the Windows shortcut overlay never appears
+- **Group Management** — Organize by category with drag-to-reorder **and name-based sorting** (natural sort for Chinese + English mixed text)
 - **Live Search** — Real-time filter through items from the top search bar
 - **7 Color Themes** — 4 light (Cyan / Blue / Green / Snow) + 3 dark (Dark Cyan / Midnight Blue / Sunset)
+- **Bilingual UI** — Switch between 中文 and English in Settings; defaults auto-translate, preference persists across restarts
 - **Custom Title Bar** — Frameless design with draggable toolbar and self-drawn window controls (─ ▢ ✕)
 - **Edge Dock** — Drag to a screen edge to auto-hide; hover to reveal
 - **Global Hotkey** — Default `Ctrl+Alt+Q` to show/hide the window
-- **Auto-start at Login** — Writes directly to `HKCU\Run` (avoids Electron portable path mismatch)
+- **Auto-start at Login** — Writes directly to `HKCU\Run` (avoids Electron portable path mismatch **and** double-backslash escaping bug)
 - **Window Memory** — Position and size persist across sessions
+- **Import from Start Menu** — One-click bulk import of all Start Menu apps (public + user scope, auto-filters dead entries)
 - **Self-healing** — On launch, auto-repairs garbled paths, backfills missing icons, and purges dead entries
-- **Import from Start Menu** — One-click bulk import of all Start Menu apps
 - **Data Backup** — One-click export/import to migrate or restore
 - **Rounded UI** — Capsule search bar (16px), buttons (6px), window controls (6px)
-- **Bilingual UI** — Switch between 中文 and English in Settings; preference persists across restarts
 
 ### Download
 
@@ -250,6 +279,35 @@ Config lives at `%APPDATA%\QuickStart\data.json` (renamed from 快启宝 on firs
 | Chinese path garbled | PS 5.x `Set-Content -Encoding UTF8` writes without BOM | Prepend `\uFEFF` (UTF-8 BOM) to all generated `.ps1` files |
 | Desktop `.lnk` deleted → can't open | Previously prioritized `item.path` (`.lnk`) which disappears | Prioritize `targetPath` (real exe path), 3-level fallback |
 | Auto-start resets | Portable build has two exe paths; Electron `getLoginItemSettings()` fails to match | Write directly to `HKCU\Run` |
+| Auto-start silently fails | Manual `replace(/\\/g, '\\\\')` double-escaped the path; registry stored `D:\\...\\exe` which Windows can't resolve | Use `process.execPath` as-is (already single backslash) |
+| Blank window after build | `i18n.js` omitted from `package.json` `build.files`; renderer crashes on first line | Add `"i18n.js"` to the files array |
 | Window won't drag | `-webkit-app-region: drag` on the whole toolbar; children need `no-drag` | Only mark controls `no-drag`; empty space is draggable |
 | Right-click menu breaks | Event bubbling clears target before handler runs | Ditch JS binding; use inline `onclick` + window globals |
 | Build symlink error | winCodeSign can't create symlinks without admin | Set `signAndEditExecutable: false` in electron-builder config |
+| Empty groups deleted on startup | Launch-time cleanup was wiping all empty groups → drop-target becomes null, drag-to-add breaks | Empty groups are now preserved forever |
+
+### Changelog
+
+#### v1.0.3
+
+- 🐛 **Auto-start fix** — Double backslash escaping in registry value caused Windows to miss the path
+- 🐛 **Post-build blank window** — Added missing `i18n.js` to electron-builder files manifest
+- ✅ GitHub Actions Release permission fix (`permissions: contents: write`)
+
+#### v1.0.2
+
+- 🌐 **Bilingual UI** — Language dropdown in Settings, instant global switch, preference persisted
+- ✅ Default group names (Social / Work / System / Dev / Media / Files / Misc) follow the selected language
+- ✅ Right-click empty area → sort by name (ascending / descending), natural sort handles Chinese + English
+- 🐛 Empty groups preserved (auto-deletion disabled — was breaking drag-to-add)
+
+#### v1.0.1
+
+- 🎯 **No shortcut arrows** — Extract icons from the target `.exe` instead of the `.lnk`; Windows shortcut overlay disappears
+- 🔁 **Import from Start Menu** — Scans public + user Start Menu, auto-filters dead entries
+- 📌 Startup → registry `HKCU\Run` instead of Electron `setLoginItemSettings` (portable path mismatch)
+- 📌 Group names centered; unified rounded corners across search bar, buttons, window controls
+
+#### v1.0.0
+
+- Initial release
