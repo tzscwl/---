@@ -784,6 +784,15 @@ ipcMain.handle('hide-dock', () => hideDockedWindow());
 const REG_RUN_KEY = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 const REG_APP_NAME = '快启宝';
 
+function buildRunCommand() {
+  // process.execPath 在 Windows 上已经是完整路径（单反斜杠），直接用即可
+  // 只有包含空格时才加双引号，避免注册表存进去多余引号
+  const rawPath = process.execPath;
+  const needsQuote = rawPath.includes(' ');
+  const path = needsQuote ? `"${rawPath}"` : rawPath;
+  return `${path} --open-as-hidden`;
+}
+
 ipcMain.handle('get-auto-launch', async () => {
   try {
     const { execSync } = require('child_process');
@@ -799,21 +808,33 @@ ipcMain.handle('get-auto-launch', async () => {
 
 ipcMain.handle('set-auto-launch', async (event, enable) => {
   const { execSync } = require('child_process');
-  const exePath = `"${process.execPath.replace(/\\/g, '\\\\')}"`;
   if (enable) {
+    const cmdLine = buildRunCommand();
+    // 用 Set-ItemProperty 写入注册表。-Value 直接传完整命令行字符串，
+    // Set-ItemProperty 会把它原样存进 Run 键，Windows 启动时能正确解析。
+    // 注意：不能手动转义反斜杠（之前就是 \\ 导致 Windows 识别不了路径）
+    // 也不能用单引号包裹 -Value（会让双引号也被当作字面量）
     execSync(
-      `powershell -NoProfile -Command "Set-ItemProperty -Path '${REG_RUN_KEY}' -Name '${REG_APP_NAME}' -Value '${exePath} --open-as-hidden' -ErrorAction Stop"`,
-      { encoding: 'utf-8', timeout: 5000 }
+      `powershell -NoProfile -Command "Set-ItemProperty -Path '${REG_RUN_KEY}' -Name '${REG_APP_NAME}' -Value '${cmdLine}' -ErrorAction Stop"`,
+      { encoding: 'utf-8', timeout: 5000, windowsHide: true }
     );
+    // 写入后立即读回验证
+    const verify = execSync(
+      `powershell -NoProfile -Command "Get-ItemProperty '${REG_RUN_KEY}' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty '${REG_APP_NAME}' -ErrorAction SilentlyContinue"`,
+      { encoding: 'utf-8', timeout: 5000 }
+    ).trim();
+    debugLog(`[autoLaunch] enabled OK. Run value = "${verify}"`);
+    return true;
   } else {
     try {
       execSync(
         `powershell -NoProfile -Command "Remove-ItemProperty -Path '${REG_RUN_KEY}' -Name '${REG_APP_NAME}' -ErrorAction SilentlyContinue"`,
-        { encoding: 'utf-8', timeout: 5000 }
+        { encoding: 'utf-8', timeout: 5000, windowsHide: true }
       );
+      debugLog('[autoLaunch] disabled OK');
     } catch (e) { /* ignore */ }
+    return true;
   }
-  return true;
 });
 
 // 显示主窗口
