@@ -618,7 +618,17 @@ function setupEventListeners() {
   
   // 开机自启动开关
   document.getElementById('chk-auto-launch').addEventListener('change', async (e) => {
-    await window.api.setAutoLaunch(e.target.checked);
+    const checked = e.target.checked;
+    const result = await window.api.setAutoLaunch(checked);
+    if (result && result.ok === false && result.reason === 'temp-path') {
+      // Electron portable 运行在临时目录，阻止了自启设置
+      e.target.checked = false; // 开关打回去
+      alert(window.i18n.t('autostart-temp-warning') + '\n' + result.execPath);
+    } else if (result && result.ok === false) {
+      e.target.checked = false;
+      alert(window.i18n.t('autostart-failed') + (result.message || ''));
+    }
+    // result.ok === true 就不用动，开关保持当前状态
   });
   
 // ======== window 全局菜单 handler（直接 HTML onclick 调用） ========

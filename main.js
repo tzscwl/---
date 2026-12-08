@@ -780,13 +780,38 @@ ipcMain.handle('show-dock', () => showDockedWindow());
 // 隐藏停靠窗口
 ipcMain.handle('hide-dock', () => hideDockedWindow());
 
-// 开机自启动 —— 直接读写注册表（避开 Electron portable 路径匹配坑）
+// 开机自启动 —— 直接读写注册表（避开 Electron portable 路径匹配坑 + cmd.exe 壳命令行解析坑 + PowerShell 执行策略坑）
 const REG_RUN_KEY = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 const REG_APP_NAME = '快启宝';
+// -ExecutionPolicy Bypass 是关键！便携版 exe 没管理员权限，powershell -File 会被系统执行策略拦住
+// 加了 Bypass 之后完全绕过，和 powershell -Command 的行为一致，但不经过 cmd.exe 壳
+const PS_PREFIX = 'powershell -NoProfile -ExecutionPolicy Bypass -File';
+
+// 检测当前 exe 是否运行在临时目录
+// Electron portable exe 运行时会自解压到 %TEMP% 的随机目录，重启后该目录会被系统清理
+// 此时写入注册表指向临时路径，下次开机自启必定失败
+function isTempPath(exePath) {
+  const { tmpdir } = require('os');
+  const tempDir = tmpdir().toLowerCase().replace(/\\/g, '/');
+  const normalized = exePath.toLowerCase().replace(/\\/g, '/');
+  const isInTemp = normalized.startsWith(tempDir);
+  debugLog(`[autoLaunch] path check: exe="${exePath}", tempDir="${tmpdir()}", inTemp=${isInTemp}`);
+  return isInTemp;
+}
+
+// 生成临时 ps1 脚本路径（加 BOM，让 PowerShell 5.x 正确识别中文 + 保留反斜杠）
+function writeRegScript(content, fileName) {
+  const { tmpdir } = require('os');
+  const scriptDir = path.join(tmpdir(), 'kuaiqibao');
+  if (!fs.existsSync(scriptDir)) fs.mkdirSync(scriptDir, { recursive: true });
+  const scriptPath = path.join(scriptDir, fileName);
+  // ⚠️ 关键：\uFEFF UTF-8 BOM 前缀 + 直接写单反斜杠，不做任何转义！
+  fs.writeFileSync(scriptPath, '\uFEFF' + content, 'utf-8');
+  return scriptPath;
+}
 
 function buildRunCommand() {
   // process.execPath 在 Windows 上已经是完整路径（单反斜杠），直接用即可
-  // 只有包含空格时才加双引号，避免注册表存进去多余引号
   const rawPath = process.execPath;
   const needsQuote = rawPath.includes(' ');
   const path = needsQuote ? `"${rawPath}"` : rawPath;
@@ -796,44 +821,61 @@ function buildRunCommand() {
 ipcMain.handle('get-auto-launch', async () => {
   try {
     const { execSync } = require('child_process');
-    const out = execSync(
-      `powershell -NoProfile -Command "Get-ItemProperty '${REG_RUN_KEY}' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty '${REG_APP_NAME}' -ErrorAction SilentlyContinue"`,
-      { encoding: 'utf-8', timeout: 5000 }
-    ).trim();
-    return out.length > 0;
+    const script = writeRegScript(
+      `Get-ItemProperty '${REG_RUN_KEY}' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty '${REG_APP_NAME}' -ErrorAction SilentlyContinue`,
+      'reg_get_autolaunch.ps1'
+    );
+    const out = execSync(`${PS_PREFIX} "${script}"`, { encoding: 'utf-8', timeout: 5000 }).trim();
+    const result = out.length > 0;
+    debugLog(`[autoLaunch] get: out="${out}", result=${result}`);
+    return result;
   } catch (e) {
+    debugLog(`[autoLaunch] get ERROR: ${e.message}`);
     return false;
   }
 });
 
 ipcMain.handle('set-auto-launch', async (event, enable) => {
-  const { execSync } = require('child_process');
-  if (enable) {
-    const cmdLine = buildRunCommand();
-    // 用 Set-ItemProperty 写入注册表。-Value 直接传完整命令行字符串，
-    // Set-ItemProperty 会把它原样存进 Run 键，Windows 启动时能正确解析。
-    // 注意：不能手动转义反斜杠（之前就是 \\ 导致 Windows 识别不了路径）
-    // 也不能用单引号包裹 -Value（会让双引号也被当作字面量）
-    execSync(
-      `powershell -NoProfile -Command "Set-ItemProperty -Path '${REG_RUN_KEY}' -Name '${REG_APP_NAME}' -Value '${cmdLine}' -ErrorAction Stop"`,
-      { encoding: 'utf-8', timeout: 5000, windowsHide: true }
-    );
-    // 写入后立即读回验证
-    const verify = execSync(
-      `powershell -NoProfile -Command "Get-ItemProperty '${REG_RUN_KEY}' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty '${REG_APP_NAME}' -ErrorAction SilentlyContinue"`,
-      { encoding: 'utf-8', timeout: 5000 }
-    ).trim();
-    debugLog(`[autoLaunch] enabled OK. Run value = "${verify}"`);
-    return true;
-  } else {
-    try {
-      execSync(
-        `powershell -NoProfile -Command "Remove-ItemProperty -Path '${REG_RUN_KEY}' -Name '${REG_APP_NAME}' -ErrorAction SilentlyContinue"`,
-        { encoding: 'utf-8', timeout: 5000, windowsHide: true }
+  try {
+    const { execSync } = require('child_process');
+    debugLog(`[autoLaunch] set called with enable=${enable}, execPath="${process.execPath}"`);
+
+    if (enable) {
+      // ⚠️ 临时目录保护：Electron portable exe 运行时会解压到 %TEMP%，重启后路径失效
+      if (isTempPath(process.execPath)) {
+        debugLog('[autoLaunch] BLOCKED: running from temp directory, refuse to write registry');
+        return { ok: false, reason: 'temp-path', execPath: process.execPath };
+      }
+
+      const cmdLine = buildRunCommand();
+      debugLog(`[autoLaunch] cmdLine="${cmdLine}"`);
+
+      const script = writeRegScript(
+        `Set-ItemProperty -Path '${REG_RUN_KEY}' -Name '${REG_APP_NAME}' -Value '${cmdLine}' -ErrorAction Stop`,
+        'reg_set_autolaunch.ps1'
       );
+      debugLog(`[autoLaunch] script="${script}"`);
+      execSync(`${PS_PREFIX} "${script}"`, { encoding: 'utf-8', timeout: 5000, windowsHide: true });
+
+      const getScript = writeRegScript(
+        `Get-ItemProperty '${REG_RUN_KEY}' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty '${REG_APP_NAME}' -ErrorAction SilentlyContinue`,
+        'reg_get_autolaunch.ps1'
+      );
+      const verify = execSync(`${PS_PREFIX} "${getScript}"`, { encoding: 'utf-8', timeout: 5000 }).trim();
+      debugLog(`[autoLaunch] enabled OK. Run value = "${verify}"`);
+      return { ok: true };
+    } else {
+      const script = writeRegScript(
+        `Remove-ItemProperty -Path '${REG_RUN_KEY}' -Name '${REG_APP_NAME}' -ErrorAction SilentlyContinue`,
+        'reg_del_autolaunch.ps1'
+      );
+      execSync(`${PS_PREFIX} "${script}"`, { encoding: 'utf-8', timeout: 5000, windowsHide: true });
       debugLog('[autoLaunch] disabled OK');
-    } catch (e) { /* ignore */ }
-    return true;
+      return { ok: true };
+    }
+  } catch (e) {
+    debugLog(`[autoLaunch] set ERROR: ${e.message}`);
+    return { ok: false, reason: 'unknown-error', message: e.message };
   }
 });
 

@@ -114,6 +114,8 @@ npm run dist
 | **桌面 .lnk 被删后打不开** | 之前优先用 item.path（.lnk），删了就没了 | 优先 targetPath，三级 fallback |
 | **开机自启状态重置** | Portable 两个 exe 路径不同，Electron `getLoginItemSettings()` 路径匹配失败 | 直接读写注册表 `HKCU\Run` |
 | **开机自启没生效** | 写入注册表时手动 `replace(/\\/g, '\\\\')` 多转义一层，存进去变成 `D:\\...\\exe`，Windows 找不到 | 直接用 `process.execPath`（本身就是单反斜杠） |
+| **开机自启又没生效（执行策略）** | 修复反斜杠后又被 PowerShell 执行策略拦住："在此系统上禁止运行脚本" | `powershell` 加 `-ExecutionPolicy Bypass` 参数，完全绕过执行策略限制 |
+| **开机自启又又没生效（Portable 临时目录）** | 双击 `快启宝 1.0.3.exe`（portable 自解压包）运行时，Electron 解压到 `%TEMP%\随机字符\快启宝.exe`，注册表存的是这个临时路径，重启后 Temp 被系统清理 → 自启失效 | 加 `isTempPath()` 检测，Temp 目录下开自启会弹窗警告 + 阻止写入；改用 `win-unpacked` 目录或安装版 |
 | **打包后界面白屏** | `package.json` 的 `build.files` 遗漏了 `i18n.js`，渲染进程第一行就崩 | `files` 数组里补上 `"i18n.js"` |
 | **窗口拖不动** | `-webkit-app-region: drag` 设了整个 toolbar，子容器全 no-drag | 只在控件上设 no-drag，空白区域可拖 |
 | **AddEventListener 失效** | 右键菜单点击后冒泡被某处监听器先 close 清空 target | 绕开 JS 事件绑定，HTML 内联 onclick + window 全局函数 |
@@ -121,6 +123,16 @@ npm run dist
 | **空分组被自动删** | 之前启动时会删掉空分组，导致拖放添加条目的拖放目标为 null 而失效 | 空分组永久保留 |
 
 ## 📝 更新日志
+
+### v1.0.4（未发布）
+
+- 🐛 **开机自启动三重修复**：
+  1. 反斜杠转义 bug（`process.execPath.replace(/\\/g, '\\\\')` 多转义一层）
+  2. PowerShell 执行策略拦截（加 `-ExecutionPolicy Bypass`）
+  3. Electron Portable 解压到 Temp 临时目录（加 `isTempPath()` 检测 + 弹窗警告）
+- 🐛 `set-auto-launch` handler 之前没 try-catch，异常直接冒泡导致前端静默失败
+- ✅ 注册表写入从 `powershell -Command`（经 cmd.exe 壳解析）改成写 .ps1 文件 + `powershell -File`（完全绕开壳）
+- ✅ 返回值从 `true/false` 升级为 `{ok, reason?, message?}` 结构化对象，前端能区分不同失败原因
 
 ### v1.0.3
 
